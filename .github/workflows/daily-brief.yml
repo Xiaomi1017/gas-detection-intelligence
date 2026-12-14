@@ -1,0 +1,39 @@
+name: Gas Detection 08:30 Briefing
+on:
+  schedule:
+    # 00:30 UTC = 08:30 China Standard Time (UTC+8)
+    - cron: '30 0 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  daily-briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build public-source briefing
+        run: python scripts/briefing.py --output briefing.md
+      - name: Publish briefing as a GitHub issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DATE=$(TZ=Asia/Shanghai date +%F)
+          TITLE="Gas Detection Briefing | $DATE"
+          EXISTING=$(gh issue list --state all --search "$TITLE in:title" --json title --jq '.[] | select(.title == "'"$TITLE"'") | .title' | head -n 1)
+          if [ -n "$EXISTING" ]; then
+            echo "Briefing already exists for $DATE; no duplicate created."
+          else
+            gh issue create --title "$TITLE" --body-file briefing.md
+          fi
+      - name: Upload markdown briefing
+        uses: actions/upload-artifact@v4
+        with:
+          name: gas-detection-briefing
+          path: briefing.md
+          retention-days: 30
